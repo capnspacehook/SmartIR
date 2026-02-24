@@ -5,18 +5,8 @@ DEVICE_DATA = {
     ],
     "defaultController": "Broadlink",
     "commandsEncoding": "Generic",
-    "minTemperature": {
-        "cool": 60,
-        "heat": 60,
-        "auto": 60,
-        "dry": 60,
-    },
-    "maxTemperature": {
-        "cool": 86,
-        "heat": 86,
-        "auto": 86,
-        "dry": 86,
-    },
+    "minTemperature": 60,
+    "maxTemperature": 86,
     "precision": 1,
     "operationModes": [
         "cool",

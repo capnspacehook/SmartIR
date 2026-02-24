@@ -429,6 +429,8 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
                         args["action"] = action
 
                     args.update(self._toggle_state)
+                    _LOGGER.info(f"Sending command: {args}")
+
                     code = self._code_module.command(**args)
                     await self._controller.send(code)
                 else:
