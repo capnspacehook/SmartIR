@@ -392,7 +392,7 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
         self._current_swing_mode = swing_mode
 
         if not self._hvac_mode.lower() == HVACMode.OFF:
-            await self.send_command()
+            await self.send_command(swing_only=True)
         self.async_write_ha_state()
 
     async def async_turn_off(self):
@@ -406,7 +406,7 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
         else:
             await self.async_set_hvac_mode(self._operation_modes[1])
 
-    async def send_command(self, action=None):
+    async def send_command(self, action=None, swing_only=False):
         async with self._temp_lock:
             try:
                 self._on_by_remote = False
@@ -416,6 +416,12 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
                 target_temperature = self._target_temperature
 
                 if self._code_module:
+                    if swing_only and hasattr(self._code_module, "swing_command"):
+                        _LOGGER.info(f"Sending swing command: {swing_mode}")
+                        code = self._code_module.swing_command(swing_mode)
+                        await self._controller.send(code)
+                        return
+
                     args = {
                         "hvac_mode": operation_mode,
                         "fan_mode": fan_mode,

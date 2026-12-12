@@ -54,6 +54,21 @@ def short_command(pkt):
     )
 
 
+def swing_command(swing_mode):
+    swing_map = {
+        "on": [0x9D, 0xAF, 0x20],
+        "top": [0x9D, 0xAF, 0x54],
+        "upper": [0x9D, 0xAF, 0xD4],
+        "middle": [0x9D, 0xAF, 0x34],
+        "lower": [0x9D, 0xAF, 0xB4],
+        "bottom": [0x9D, 0xAF, 0x74],
+    }
+    if swing_mode not in swing_map:
+        raise ValueError(f"Unknown swing mode: {swing_mode}")
+
+    return short_command(swing_map[swing_mode])
+
+
 def command(hvac_mode, swing_mode, fan_mode, temp, action=None):
     if hvac_mode == "off":
         return short_command([0x4D, 0xDE, 0x07])
