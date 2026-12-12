@@ -39,6 +39,10 @@ DEVICE_DATA = {
 }
 
 
+def bit_reverse_byte(b):
+    return int(f"{b:08b}"[::-1], 2)
+
+
 def short_command(pkt):
     return (
         "nec",
@@ -53,10 +57,6 @@ def short_command(pkt):
 def command(hvac_mode, swing_mode, fan_mode, temp, action=None):
     if hvac_mode == "off":
         return short_command([0x4D, 0xDE, 0x07])
-
-    # Actions are only allowed while on
-    if action is not None and hvac_mode == "off":
-        action = None
 
     if action is not None:
         match action:
@@ -102,7 +102,7 @@ def command(hvac_mode, swing_mode, fan_mode, temp, action=None):
         79: 0x0B,
         80: 0x0B,
         81: 0x09,
-        82: 0x09,
+        82: 0x01,
         83: 0x01,
         84: 0x05,
         85: 0x05,
@@ -140,58 +140,26 @@ def command(hvac_mode, swing_mode, fan_mode, temp, action=None):
         86: 0x00,
     }
 
-    # Packet 2, Byte 5: BASE Checksum (for Cool Mode + Auto Fan)
-    # This serves as our anchor. We add offsets to this value.
-    p2_base_checksum = {
-        60: 0x32,
-        61: 0x36,
-        62: 0x3C,
-        63: 0x3A,
-        64: 0x3C,
-        65: 0x3A,
-        66: 0x3C,
-        67: 0x3A,
-        68: 0x3C,
-        69: 0x3A,
-        70: 0x3C,
-        71: 0x3A,
-        72: 0x3C,
-        73: 0x3C,
-        74: 0x3A,
-        75: 0x3C,
-        76: 0x3A,
-        77: 0x3C,
-        78: 0x3A,
-        79: 0x3C,
-        80: 0x3A,
-        81: 0x3C,
-        82: 0x3C,
-        83: 0x3A,
-        84: 0x3C,
-        85: 0x3A,
-        86: 0x3C,
-    }
-
     # Fan Configuration Map
     # Key: Fan Mode
-    # Value: (Packet 1 Header Byte, Packet 2 Fan Byte, Packet 2 Checksum Offset)
+    # Value: (Packet 1 Header Byte, Packet 2 Fan Byte)
     fan_config = {
-        # Auto: P1=FD, P2=66, Offset=0
-        "auto": (0xFD, 0x66, 0x00),
-        # Low (20%): P1=FF, P2=28, Offset=+1B (0x1B)
-        "low": (0xFF, 0x28, 0x1B),
-        # Low-Mid (40%): P1=F9, P2=14, Offset=+43 (0x43)
-        "low_medium": (0xF9, 0x14, 0x43),
-        # Mid (60%): P1=FA, P2=3C, Offset=+0C (0x0C)
-        "medium": (0xFA, 0x3C, 0x0C),
-        # Mid-High (80%): P1=FC, P2=0A, Offset=+28 (0x28)
-        "medium_high": (0xFC, 0x0A, 0x28),
-        # High (100%): P1=FC, P2=26, Offset=+20 (0x20)
-        "high": (0xFC, 0x26, 0x20),
+        # Auto: P1=FD, P2=66
+        "auto": (0xFD, 0x66),
+        # Low (20%): P1=FF, P2=28
+        "low": (0xFF, 0x28),
+        # Low-Mid (40%): P1=F9, P2=14
+        "low_medium": (0xF9, 0x14),
+        # Mid (60%): P1=FA, P2=3C
+        "medium": (0xFA, 0x3C),
+        # Mid-High (80%): P1=FC, P2=0A
+        "medium_high": (0xFC, 0x0A),
+        # High (100%): P1=FC, P2=26
+        "high": (0xFC, 0x26),
     }
 
     # 4. Get Fan Parameters
-    p1_fan_header, p2_fan_byte, p2_cs_offset = fan_config.get(fan_mode, (0xFD, 0x66, 0x00))
+    p1_fan_header, p2_fan_byte = fan_config.get(fan_mode, (0xFD, 0x66))
 
     # 5. Build PACKET 1 (Header)
     p1_b0 = 0x4D
@@ -223,7 +191,6 @@ def command(hvac_mode, swing_mode, fan_mode, temp, action=None):
     # Auto/Dry Force specific Fan Bytes in P2
     if hvac_mode in ["auto", "dry"]:
         p2_fan_byte = 0xA6
-        p2_cs_offset += 0xA0  # Offset for Auto/Dry checksum
 
     p2_b1 = p2_fan_byte
     p2_b2 = p2_fine_tune_map.get(int(temp), 0x00)
@@ -237,9 +204,10 @@ def command(hvac_mode, swing_mode, fan_mode, temp, action=None):
 
     p2_b4 = 0x00
 
-    # Checksum Calculation
-    base_cs = p2_base_checksum.get(int(temp), 0x3C)
-    p2_b5 = (base_cs + p2_cs_offset) & 0xFF
+    # Checksum Calculation (8-bit sum of bit-reversed bytes, bit-reversed back)
+    p2_b5 = bit_reverse_byte(
+        sum(bit_reverse_byte(b) for b in (p2_b0, p2_b1, p2_b2, p2_b3, p2_b4)) & 0xFF
+    )
 
     packet2 = [p2_b0, p2_b1, p2_b2, p2_b3, p2_b4, p2_b5]
 
